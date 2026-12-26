@@ -1,90 +1,65 @@
-# VideoReader - Simple Image Player
+# Simple Image Player
 
-A Qt-based application for viewing image sequences with low coupling architecture.
+**Point it at a folder of images and it plays them like a video, with the frame rate set anywhere from 1 to 1,000.** Written in C++17 with Qt 6 and OpenCV.
 
-## Project Structure
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?logo=qt&logoColor=white)
+![OpenCV 4](https://img.shields.io/badge/OpenCV-4-5C3EE8?logo=opencv&logoColor=white)
 
-```
-videoReader/
-├── headers/                       # Header files (.h)
-│   ├── core/                      # Core application headers
-│   │   ├── controllers/           # Playback control headers
-│   │   │   └── playback_controller.h
-│   │   └── processors/            # Image processing headers
-│   │       └── image_processor.h
-│   └── ui/                        # User interface headers
-│       ├── mainwindow.h           # Main window class
-│       └── ui_controller.h        # UI management
-├── src/                           # Source files (.cpp)
-│   ├── core/                      # Core application sources
-│   │   ├── main.cpp               # Application entry point
-│   │   ├── controllers/           # Playback control sources
-│   │   │   └── playback_controller.cpp
-│   │   └── processors/            # Image processing sources
-│   │       └── image_processor.cpp
-│   └── ui/                        # User interface sources
-│       ├── mainwindow.cpp         # Main window implementation
-│       └── ui_controller.cpp      # UI management
-├── build_scripts/                  # Build automation
-│   └── build_simple_moc.sh        # Custom build script
-├── docs/                          # Documentation
-│   └── LOW_COUPLING_ARCHITECTURE.md
-├── CMakeLists.txt                 # Main CMake configuration
-└── README.md                      # This file
-```
+![The player stepping through a folder of generated road frames, with an FPS box and Load Folder and Play buttons below the picture](docs/images/player.gif)
 
-## Architecture
+*Playing a folder of generated sample frames.*
 
-The project follows a **low coupling** architecture with clear separation of concerns:
+Datasets, simulator output and camera dumps often arrive as thousands of numbered images. This opens them directly, so there is no need to encode a video first.
 
-- **Headers**: Contains all interface definitions and class declarations
-- **Source**: Contains all implementation files
-- **Core**: Contains the main application logic and business components
-- **UI**: Handles all user interface and presentation logic
-- **Controllers**: Manage playback timing and frame progression
-- **Processors**: Handle image loading, processing, and management
+- **Reads whole folder trees:** `.jpg`, `.jpeg`, `.png` and `.bmp`, sorted by path
+- **Changes speed while playing,** and loops at the end
+- **Light on memory:** each frame is decoded when it is shown, never all at once
 
-## Building
+## Build and run
 
-### Using CMake (Recommended)
+**Ubuntu / Debian**
 
 ```bash
-mkdir build && cd build
-cmake ..
-make
+sudo apt install cmake g++ qt6-base-dev libopencv-dev
+
+git clone https://github.com/Baraa-Rj/VideoReader
+cd VideoReader
+cmake -S . -B build
+cmake --build build -j"$(nproc)"
+./build/src/SimpleImagePlayer
 ```
 
-### Using Custom Build Script
+Click **Load Folder**, choose a folder, and press **Play**.
+
+## How it is put together
+
+```mermaid
+flowchart LR
+    UI[UIController<br/>widgets] -- signals --> M[MainWindow<br/>connects the parts]
+    M --> I[ImageProcessor<br/>finds and decodes images]
+    M --> P[PlaybackController<br/>timing thread]
+    P -- next frame --> M
+```
+
+The three parts do not know about each other. `MainWindow` connects them through Qt signals, so each one can be tested alone. The reasoning is in [`docs/LOW_COUPLING_ARCHITECTURE.md`](docs/LOW_COUPLING_ARCHITECTURE.md).
+
+## Reliability audit
+
+The code went through a focused audit, and [`README_AUDIT.md`](README_AUDIT.md) records how each defect was reproduced. Among those fixed:
+
+- a **use-after-free** when the window was closed after playback, because a component being destroyed still sent a signal to one already gone
+- a **data race** on the frame rate and position, shared by the timing thread and the window
+- a **CMake build** that produced no binary
+
+## Tests
 
 ```bash
-./build_scripts/build_simple_moc.sh
+ctest --test-dir build --output-on-failure
 ```
 
-## Features
+Three Qt Test suites cover image loading, playback timing and the controls.
 
-- Load folders containing image sequences
-- Play/pause functionality with adjustable FPS (1-1000)
-- Support for JPG, JPEG, PNG, and BMP formats
-- Automatic looping through images
-- Clean, modular architecture
+## Limitation
 
-## Requirements
-
-- Qt6 (Core, Widgets, Gui)
-- OpenCV4
-- C++17 compiler
-
-## Running
-
-```bash
-./build_simple/SimpleImagePlayer
-```
-
-## Benefits of the New Structure
-
-1. **Logical Organization**: Headers and sources are clearly separated
-2. **Easy Navigation**: Clear distinction between interface and implementation
-3. **Modular Builds**: Each component can be built independently
-4. **Scalability**: Easy to add new features in appropriate directories
-5. **Maintainability**: Clear dependencies and responsibilities
-6. **Standard Layout**: Follows common C++ project organization patterns
+Frames are never skipped. If reading and drawing a frame takes longer than the interval you set, the picture lags behind.
